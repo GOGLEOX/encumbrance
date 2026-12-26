@@ -122,6 +122,11 @@ public final class PlayerMovementHandler {
         ));
     }
 
+    /** The fraction of movement speed the player is losing right now, 0 when the mod leaves them alone. */
+    public static double currentMovementPenalty(Player player, WeightSnapshot snapshot) {
+        return WeightManager.shouldAffect(player) ? calculateMovementPenalty(player, snapshot) : 0.0D;
+    }
+
     private static double calculateMovementPenalty(Player player, WeightSnapshot snapshot) {
         double maxPenalty = EncumbranceConfig.MAX_MOVEMENT_PENALTY.get();
         double penalty = maxPenalty * snapshot.penaltyRatio();

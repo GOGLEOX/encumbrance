@@ -42,7 +42,7 @@ Players below the configured weight threshold move normally. As they carry more,
 
 `/encumbrance weight`
 
-Shows the player's current carried weight, configured threshold, and current penalty.
+Shows the player's current carried weight, configured threshold, and how much slower they are right now. With the default settings the penalty tops out at 25%.
 
 Permission: all players
 

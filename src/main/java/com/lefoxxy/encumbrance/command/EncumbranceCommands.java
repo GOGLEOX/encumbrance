@@ -1,6 +1,7 @@
 package com.lefoxxy.encumbrance.command;
 
 import com.lefoxxy.encumbrance.config.EncumbranceConfig;
+import com.lefoxxy.encumbrance.event.PlayerMovementHandler;
 import com.lefoxxy.encumbrance.weight.WeightManager;
 import com.lefoxxy.encumbrance.weight.WeightSnapshot;
 import com.mojang.brigadier.CommandDispatcher;
@@ -43,14 +44,14 @@ public final class EncumbranceCommands {
         }
 
         WeightSnapshot snapshot = WeightManager.getOrUpdateSnapshot(player);
-        int penaltyPercent = (int) Math.round(snapshot.penaltyRatio() * 100.0D);
+        int penaltyPercent = (int) Math.round(PlayerMovementHandler.currentMovementPenalty(player, snapshot) * 100.0D);
 
         source.sendSuccess(() -> Component.literal("Weight: ")
                 .append(Component.literal(format(snapshot.currentWeight())).withStyle(ChatFormatting.YELLOW))
                 .append(Component.literal(" / "))
                 .append(Component.literal(format(snapshot.maxWeightBeforePenalty())).withStyle(ChatFormatting.YELLOW))
                 .append(Component.literal(" | Penalty: "))
-                .append(Component.literal(penaltyPercent + "%").withStyle(snapshot.isEncumbered() ? ChatFormatting.RED : ChatFormatting.GREEN)), false);
+                .append(Component.literal(penaltyPercent + "%").withStyle(penaltyPercent > 0 ? ChatFormatting.RED : ChatFormatting.GREEN)), false);
         return 1;
     }
 
