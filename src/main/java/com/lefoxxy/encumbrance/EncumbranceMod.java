@@ -1,14 +1,18 @@
 package com.lefoxxy.encumbrance;
 
+import com.lefoxxy.encumbrance.client.ClientJumpPenalty;
 import com.lefoxxy.encumbrance.command.EncumbranceCommands;
 import com.lefoxxy.encumbrance.config.EncumbranceConfig;
 import com.lefoxxy.encumbrance.event.PlayerMovementHandler;
+import com.lefoxxy.encumbrance.network.EncumbranceNetwork;
 import com.mojang.logging.LogUtils;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import org.slf4j.Logger;
 
 @Mod(EncumbranceMod.MOD_ID)
@@ -21,7 +25,11 @@ public final class EncumbranceMod {
         FMLJavaModLoadingContext.get().getModEventBus().addListener(EncumbranceConfig::onConfigLoaded);
         FMLJavaModLoadingContext.get().getModEventBus().addListener(EncumbranceConfig::onConfigReloaded);
 
+        EncumbranceNetwork.register();
         MinecraftForge.EVENT_BUS.register(PlayerMovementHandler.class);
         MinecraftForge.EVENT_BUS.register(EncumbranceCommands.class);
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            MinecraftForge.EVENT_BUS.register(ClientJumpPenalty.class);
+        }
     }
 }

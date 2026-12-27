@@ -96,7 +96,7 @@ Invalid entries are ignored with warnings. Missing items default to `1.0`.
 When `realismMode=true`, Encumbrance can apply extra survival pressure:
 
 - Sprinting under heavy load is penalized more aggressively.
-- Jump height is reduced slightly.
+- Jump height is reduced slightly. Players need the mod installed to feel this one.
 - Optional hunger exhaustion can be added while sprinting encumbered.
 
 When `realismMode=false`, only movement speed is affected.

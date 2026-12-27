@@ -2,8 +2,10 @@ package com.lefoxxy.encumbrance.event;
 
 import com.lefoxxy.encumbrance.EncumbranceMod;
 import com.lefoxxy.encumbrance.config.EncumbranceConfig;
+import com.lefoxxy.encumbrance.network.EncumbranceNetwork;
 import com.lefoxxy.encumbrance.weight.WeightManager;
 import com.lefoxxy.encumbrance.weight.WeightSnapshot;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -11,16 +13,18 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.entity.item.ItemTossEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.event.entity.living.LivingEvent.LivingJumpEvent;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class PlayerMovementHandler {
     private static final UUID ENCUMBRANCE_SPEED_MODIFIER_ID = UUID.fromString("4a10fa13-559f-4aa6-a2c0-77155c522e6d");
     private static final String ENCUMBRANCE_SPEED_MODIFIER_NAME = EncumbranceMod.MOD_ID + ".movement_penalty";
+    private static final Map<UUID, Float> SENT_JUMP_PENALTIES = new ConcurrentHashMap<>();
 
     private PlayerMovementHandler() {
     }
@@ -40,10 +44,12 @@ public final class PlayerMovementHandler {
 
         if (!WeightManager.shouldAffect(player)) {
             WeightManager.clearCachedSnapshot(player);
+            syncJumpPenalty(player, 0.0F);
             return;
         }
 
         WeightSnapshot snapshot = WeightManager.getOrUpdateSnapshot(player);
+        syncJumpPenalty(player, calculateJumpPenalty(snapshot));
         if (!snapshot.isEncumbered()) {
             return;
         }
@@ -53,31 +59,9 @@ public final class PlayerMovementHandler {
     }
 
     @SubscribeEvent
-    public static void onLivingJump(LivingJumpEvent event) {
-        if (!(event.getEntity() instanceof Player player) || player.level().isClientSide()) {
-            return;
-        }
-
-        if (!WeightManager.shouldAffect(player) || !EncumbranceConfig.REALISM_MODE.get()) {
-            return;
-        }
-
-        WeightSnapshot snapshot = WeightManager.getOrUpdateSnapshot(player);
-        if (!snapshot.isEncumbered()) {
-            return;
-        }
-
-        double jumpPenalty = EncumbranceConfig.REALISM_MAX_JUMP_PENALTY.get() * snapshot.penaltyRatio();
-        if (jumpPenalty <= 0.0D) {
-            return;
-        }
-
-        player.setDeltaMovement(player.getDeltaMovement().multiply(1.0D, 1.0D - jumpPenalty, 1.0D));
-    }
-
-    @SubscribeEvent
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         cleanupPlayer(event.getEntity());
+        SENT_JUMP_PENALTIES.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
@@ -136,6 +120,24 @@ public final class PlayerMovementHandler {
         }
 
         return Math.max(0.0D, Math.min(maxPenalty, penalty));
+    }
+
+    private static float calculateJumpPenalty(WeightSnapshot snapshot) {
+        if (!EncumbranceConfig.REALISM_MODE.get()) {
+            return 0.0F;
+        }
+        return (float) (EncumbranceConfig.REALISM_MAX_JUMP_PENALTY.get() * snapshot.penaltyRatio());
+    }
+
+    private static void syncJumpPenalty(Player player, float penalty) {
+        if (!(player instanceof ServerPlayer serverPlayer)) {
+            return;
+        }
+
+        Float previous = SENT_JUMP_PENALTIES.put(player.getUUID(), penalty);
+        if (previous == null || previous != penalty) {
+            EncumbranceNetwork.sendJumpPenalty(serverPlayer, penalty);
+        }
     }
 
     private static void applyRealismHungerDrain(Player player, WeightSnapshot snapshot) {

@@ -72,7 +72,7 @@ public final class EncumbranceConfig {
                 .comment("Extra multiplier applied to the movement penalty while sprinting in realism mode. The final penalty is still capped by maxMovementPenalty.")
                 .defineInRange("sprintPenaltyMultiplier", 1.5D, 1.0D, 4.0D);
         REALISM_MAX_JUMP_PENALTY = builder
-                .comment("Maximum fraction of jump velocity removed in realism mode. 0.15 means jumps can be up to 15% lower.")
+                .comment("Maximum jump height lost in realism mode. 0.15 means jumps can be up to 15% lower.")
                 .defineInRange("maxJumpPenalty", 0.15D, 0.0D, 0.5D);
         REALISM_ENABLE_HUNGER_DRAIN = builder
                 .comment("Whether encumbered sprinting increases hunger exhaustion in realism mode.")
