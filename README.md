@@ -77,7 +77,7 @@ affectSpectator = false
 ```text
 0.0 = Weightless / ignored
 0.1 = Feather, seeds, paper
-0.5 = Food, sticks, leather
+0.6 = Food, leather, wool
 1.0 = Most common items
 2.0 = Stone, logs, ores
 3.0 = Very heavy items like anvils, obsidian, metal blocks
