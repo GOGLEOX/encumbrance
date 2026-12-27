@@ -12,9 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.loading.FMLPaths;
 import net.minecraftforge.fml.config.ConfigTracker;
-import net.minecraftforge.fml.config.ModConfig;
 
 public final class EncumbranceCommands {
     private EncumbranceCommands() {
@@ -56,8 +54,10 @@ public final class EncumbranceCommands {
     }
 
     private static int reload(CommandSourceStack source) {
-        ConfigTracker.INSTANCE.loadConfigs(ModConfig.Type.COMMON, FMLPaths.CONFIGDIR.get());
-        EncumbranceConfig.normalizeItemWeights(ConfigTracker.INSTANCE.fileMap().get("encumbrance-common.toml"));
+        if (!EncumbranceConfig.reload(ConfigTracker.INSTANCE.fileMap().get("encumbrance-common.toml"))) {
+            source.sendFailure(Component.literal("Could not read encumbrance-common.toml, so the old settings stay. The server log has the reason."));
+            return 0;
+        }
         WeightManager.clearAllCachedSnapshots();
         source.sendSuccess(() -> Component.literal("Encumbrance config reloaded and weight cache cleared."), true);
         return 1;

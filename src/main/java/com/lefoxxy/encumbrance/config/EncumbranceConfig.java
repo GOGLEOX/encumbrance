@@ -1,5 +1,8 @@
 package com.lefoxxy.encumbrance.config;
 
+import com.electronwill.nightconfig.core.file.CommentedFileConfig;
+import com.electronwill.nightconfig.core.io.ParsingException;
+import com.lefoxxy.encumbrance.EncumbranceMod;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ArmorItem;
@@ -92,7 +95,7 @@ public final class EncumbranceConfig {
                         "Item Weight Scale:",
                         "0.0 = Weightless / ignored",
                         "0.1 = Feather, seeds, paper",
-                        "0.5 = Food, sticks, leather",
+                        "0.6 = Food, leather, wool",
                         "1.0 = Most common items",
                         "2.0 = Stone, logs, ores",
                         "3.0 = Very heavy items like anvils, obsidian, metal blocks",
@@ -115,6 +118,28 @@ public final class EncumbranceConfig {
 
     public static void onConfigReloaded(ModConfigEvent.Reloading event) {
         normalizeItemWeights(event.getConfig());
+    }
+
+    /** Reads this mod's file again without touching any other mod's config. Returns false if the file is broken. */
+    public static boolean reload(ModConfig config) {
+        if (config == null || !(config.getConfigData() instanceof CommentedFileConfig file)) {
+            return false;
+        }
+
+        try {
+            file.load();
+        } catch (ParsingException exception) {
+            EncumbranceMod.LOGGER.error("Could not read {}", config.getFileName(), exception);
+            return false;
+        }
+
+        if (!COMMON_SPEC.isCorrect(file)) {
+            COMMON_SPEC.correct(file);
+            file.save();
+        }
+        COMMON_SPEC.afterReload();
+        normalizeItemWeights(config);
+        return true;
     }
 
     public static void normalizeItemWeights(ModConfig config) {
