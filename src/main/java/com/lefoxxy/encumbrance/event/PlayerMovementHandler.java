@@ -40,9 +40,8 @@ public final class PlayerMovementHandler {
             return;
         }
 
-        removeMovementPenalty(movementSpeed);
-
         if (!WeightManager.shouldAffect(player)) {
+            removeMovementPenalty(movementSpeed);
             WeightManager.clearCachedSnapshot(player);
             syncJumpPenalty(player, 0.0F);
             return;
@@ -51,10 +50,11 @@ public final class PlayerMovementHandler {
         WeightSnapshot snapshot = WeightManager.getOrUpdateSnapshot(player);
         syncJumpPenalty(player, calculateJumpPenalty(snapshot));
         if (!snapshot.isEncumbered()) {
+            removeMovementPenalty(movementSpeed);
             return;
         }
 
-        addMovementPenalty(movementSpeed, -calculateMovementPenalty(player, snapshot));
+        setMovementPenalty(movementSpeed, -calculateMovementPenalty(player, snapshot));
         applyRealismHungerDrain(player, snapshot);
     }
 
@@ -97,7 +97,14 @@ public final class PlayerMovementHandler {
         WeightManager.clearCachedSnapshot(event.getPlayer());
     }
 
-    private static void addMovementPenalty(AttributeInstance movementSpeed, double penalty) {
+    private static void setMovementPenalty(AttributeInstance movementSpeed, double penalty) {
+        // Touching the attribute sends it to every nearby player, so leave it alone while nothing changed.
+        AttributeModifier current = movementSpeed.getModifier(ENCUMBRANCE_SPEED_MODIFIER_ID);
+        if (current != null && current.getAmount() == penalty) {
+            return;
+        }
+
+        removeMovementPenalty(movementSpeed);
         movementSpeed.addTransientModifier(new AttributeModifier(
                 ENCUMBRANCE_SPEED_MODIFIER_ID,
                 ENCUMBRANCE_SPEED_MODIFIER_NAME,
