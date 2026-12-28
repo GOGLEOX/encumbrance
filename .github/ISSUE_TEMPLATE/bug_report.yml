@@ -1,0 +1,111 @@
+name: Bug Report
+description: Report a crash or something that isn't working the way it should.
+title: "[Bug]: "
+labels: ["bug"]
+assignees: []
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. The more detail you give, the faster it can be tracked down.
+
+  - type: dropdown
+    id: issue_type
+    attributes:
+      label: Issue Type
+      description: Pick the closest one.
+      options:
+        - 'Crash'
+        - 'Weight is wrong for an item'
+        - 'Slowdown is wrong or missing'
+        - 'Realism mode (sprinting, jumping or hunger)'
+        - 'Commands'
+        - 'Config or item weights'
+        - 'Dedicated server or multiplayer'
+        - 'Conflict with another mod'
+        - 'Other'
+    validations:
+      required: true
+
+  - type: input
+    id: game_version
+    attributes:
+      label: Minecraft Version
+      placeholder: "Example: 1.20.1"
+    validations:
+      required: true
+
+  - type: input
+    id: loader_version
+    attributes:
+      label: Loader Version
+      placeholder: "Example: Forge 47.4.20"
+    validations:
+      required: true
+
+  - type: input
+    id: encumbrance_version
+    attributes:
+      label: 'Encumbrance Version'
+      placeholder: "Example: 0.1.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Where did it happen?
+      options:
+        - Singleplayer
+        - LAN world
+        - Dedicated server
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include what you expected to happen instead. Screenshots help if it's something you can see.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Fill your inventory past the weight threshold.
+        2. Walk, sprint or run `/encumbrance weight`.
+        3. See what goes wrong.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log or Crash Report
+      description: Drag in `latest.log` from the `logs` folder, or the newest file from `crash-reports`. If the game crashed, please don't skip this one.
+
+  - type: textarea
+    id: mods
+    attributes:
+      label: Other Mods
+      description: 'List them, or link the modpack. If it still happens with only Encumbrance installed, say so.'
+
+  - type: textarea
+    id: config
+    attributes:
+      label: Config Changes
+      description: 'Only if you changed something in `config/encumbrance-common.toml`.'
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Before You Send It
+      options:
+        - label: 'I''m using the latest version of Encumbrance.'
+          required: true
+        - label: I checked that nobody has reported this already.
+          required: true

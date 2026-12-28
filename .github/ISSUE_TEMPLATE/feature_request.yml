@@ -1,0 +1,44 @@
+name: Suggestion
+description: Suggest a change, a new idea or support for another mod or version.
+title: "[Suggestion]: "
+labels: ["enhancement"]
+assignees: []
+
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is it about?
+      options:
+        - 'Item weights'
+        - 'Movement penalties'
+        - 'Realism mode'
+        - 'Commands'
+        - 'Config'
+        - 'Support for another mod'
+        - 'Support for another Minecraft version or loader'
+        - 'Other'
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your Idea
+      description: What should it do, and what would it make better?
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything Else
+      description: Optional. Links, pictures or how another mod handles it.
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Before You Send It
+      options:
+        - label: I checked that nobody has suggested this already.
+          required: true
