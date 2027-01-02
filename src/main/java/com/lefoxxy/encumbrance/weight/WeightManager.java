@@ -2,25 +2,28 @@ package com.lefoxxy.encumbrance.weight;
 
 import com.lefoxxy.encumbrance.EncumbranceMod;
 import com.lefoxxy.encumbrance.config.EncumbranceConfig;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.HashMap;
-import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
 public final class WeightManager {
-    private static final double DEFAULT_ITEM_WEIGHT = 1.0D;
     private static final double MIN_ITEM_WEIGHT = 0.0D;
     private static final double MAX_ITEM_WEIGHT = 3.0D;
-    private static final WeightSnapshot EMPTY_CLIENT_SNAPSHOT = new WeightSnapshot(0.0D, 0.0D, 0.0D);
+    private static final WeightSnapshot EMPTY_CLIENT_SNAPSHOT = new WeightSnapshot(0.0D, 0.0D, 0.0D, 0.0D);
     private static final Map<UUID, CachedWeight> PLAYER_WEIGHT_CACHE = new HashMap<>();
-    private static List<? extends String> cachedEntries = List.of();
-    private static Map<ResourceLocation, Double> cachedWeights = Map.of();
+    private static final Map<Item, Double> ITEM_WEIGHT_CACHE = new HashMap<>();
+    private static WeightRules rules;
 
     private WeightManager() {
     }
@@ -28,9 +31,10 @@ public final class WeightManager {
     private static WeightSnapshot createSnapshot(Player player) {
         double currentWeight = calculateCarriedWeight(player);
         double maxWeightBeforePenalty = EncumbranceConfig.MAX_WEIGHT_BEFORE_PENALTY.get();
-        double penaltyRatio = calculatePenaltyRatio(currentWeight, maxWeightBeforePenalty);
+        double fullPenaltyWeight = fullPenaltyWeight(maxWeightBeforePenalty);
+        double penaltyRatio = calculatePenaltyRatio(currentWeight, maxWeightBeforePenalty, fullPenaltyWeight);
 
-        return new WeightSnapshot(currentWeight, maxWeightBeforePenalty, penaltyRatio);
+        return new WeightSnapshot(currentWeight, maxWeightBeforePenalty, fullPenaltyWeight, penaltyRatio);
     }
 
     public static double calculateCarriedWeight(Player player) {
@@ -61,45 +65,74 @@ public final class WeightManager {
         return getItemWeight(stack) * stack.getCount();
     }
 
-    public static double getItemWeight(ItemStack stack) {
-        ResourceLocation key = ForgeRegistries.ITEMS.getKey(stack.getItem());
-        if (key == null) {
-            return DEFAULT_ITEM_WEIGHT;
+    public static synchronized double getItemWeight(ItemStack stack) {
+        Double cached = ITEM_WEIGHT_CACHE.get(stack.getItem());
+        if (cached == null) {
+            cached = findItemWeight(stack);
+            ITEM_WEIGHT_CACHE.put(stack.getItem(), cached);
         }
-
-        return configuredWeights().getOrDefault(key, DEFAULT_ITEM_WEIGHT);
+        return cached;
     }
 
-    private static double calculatePenaltyRatio(double currentWeight, double maxWeightBeforePenalty) {
-        if (currentWeight <= maxWeightBeforePenalty) {
+    private static double calculatePenaltyRatio(double currentWeight, double startWeight, double fullWeight) {
+        if (currentWeight <= startWeight) {
             return 0.0D;
         }
 
-        if (maxWeightBeforePenalty <= 0.0D) {
+        if (fullWeight <= startWeight) {
             return 1.0D;
         }
 
-        double ratio = (currentWeight - maxWeightBeforePenalty) / maxWeightBeforePenalty;
-        return Math.max(0.0D, Math.min(1.0D, ratio));
+        return Math.min(1.0D, (currentWeight - startWeight) / (fullWeight - startWeight));
     }
 
-    private static synchronized Map<ResourceLocation, Double> configuredWeights() {
-        List<? extends String> entries = EncumbranceConfig.ITEM_WEIGHTS.get();
-        if (entries.equals(cachedEntries)) {
-            return cachedWeights;
-        }
-
-        Map<ResourceLocation, Double> weights = new HashMap<>();
-        for (String entry : entries) {
-            parseWeightEntry(entry, weights);
-        }
-
-        cachedEntries = List.copyOf(entries);
-        cachedWeights = Map.copyOf(weights);
-        return cachedWeights;
+    private static double fullPenaltyWeight(double startWeight) {
+        double configured = EncumbranceConfig.FULL_PENALTY_WEIGHT.get();
+        return configured > 0.0D ? Math.max(startWeight, configured) : startWeight * 2.0D;
     }
 
-    private static void parseWeightEntry(String entry, Map<ResourceLocation, Double> weights) {
+    private static double findItemWeight(ItemStack stack) {
+        if (rules == null) {
+            rules = readRules();
+        }
+
+        ResourceLocation key = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        if (key == null) {
+            return rules.defaultWeight();
+        }
+
+        Double own = rules.items().get(key);
+        if (own != null) {
+            return own;
+        }
+
+        for (Map.Entry<TagKey<Item>, Double> tag : rules.tags().entrySet()) {
+            if (stack.is(tag.getKey())) {
+                return tag.getValue();
+            }
+        }
+
+        return rules.mods().getOrDefault(key.getNamespace(), rules.defaultWeight());
+    }
+
+    private static WeightRules readRules() {
+        WeightRules read = new WeightRules(new HashMap<>(), new LinkedHashMap<>(), new HashMap<>(), EncumbranceConfig.DEFAULT_ITEM_WEIGHT.get());
+        for (String entry : EncumbranceConfig.GROUP_WEIGHTS.get()) {
+            parseWeightEntry(entry, read);
+        }
+        for (String entry : EncumbranceConfig.ITEM_WEIGHTS.get()) {
+            parseWeightEntry(entry, read);
+        }
+        return read;
+    }
+
+    /** Forgets every weight read from the config. Call it when the config or the item tags change. */
+    public static synchronized void clearWeights() {
+        rules = null;
+        ITEM_WEIGHT_CACHE.clear();
+    }
+
+    private static void parseWeightEntry(String entry, WeightRules target) {
         String[] parts = entry.split("=", 2);
         if (parts.length != 2) {
             EncumbranceMod.LOGGER.warn("Ignoring malformed Encumbrance weight entry '{}'. Expected format: namespace:item = weight", entry);
@@ -108,17 +141,40 @@ public final class WeightManager {
 
         String rawId = parts[0].trim();
         String rawWeight = parts[1].trim();
+        double weight;
+        try {
+            weight = clamp(Double.parseDouble(rawWeight), MIN_ITEM_WEIGHT, MAX_ITEM_WEIGHT);
+        } catch (NumberFormatException exception) {
+            EncumbranceMod.LOGGER.warn("Ignoring Encumbrance weight entry '{}' because '{}' is not a number.", entry, rawWeight);
+            return;
+        }
+
+        if (rawId.startsWith("#")) {
+            ResourceLocation tag = ResourceLocation.tryParse(rawId.substring(1));
+            if (tag == null) {
+                EncumbranceMod.LOGGER.warn("Ignoring Encumbrance weight entry with invalid tag '{}'.", rawId);
+                return;
+            }
+            target.tags().putIfAbsent(TagKey.create(Registries.ITEM, tag), weight);
+            return;
+        }
+
+        if (rawId.endsWith(":*")) {
+            String mod = rawId.substring(0, rawId.length() - 2);
+            if (!ModList.get().isLoaded(mod)) {
+                EncumbranceMod.LOGGER.warn("Ignoring Encumbrance weight entry '{}' because that mod is not installed.", rawId);
+                return;
+            }
+            target.mods().put(mod, weight);
+            return;
+        }
+
         ResourceLocation location = ResourceLocation.tryParse(rawId);
         if (location == null || !isKnownItemOrBlock(location)) {
             EncumbranceMod.LOGGER.warn("Ignoring Encumbrance weight entry with unknown registry ID '{}'.", rawId);
             return;
         }
-
-        try {
-            weights.put(location, clamp(Double.parseDouble(rawWeight), MIN_ITEM_WEIGHT, MAX_ITEM_WEIGHT));
-        } catch (NumberFormatException exception) {
-            EncumbranceMod.LOGGER.warn("Ignoring Encumbrance weight entry '{}' because '{}' is not a number.", entry, rawWeight);
-        }
+        target.items().put(location, weight);
     }
 
     private static boolean isKnownItemOrBlock(ResourceLocation location) {
@@ -127,7 +183,7 @@ public final class WeightManager {
 
     private static double clamp(double value, double minimum, double maximum) {
         if (Double.isNaN(value)) {
-            return DEFAULT_ITEM_WEIGHT;
+            return EncumbranceConfig.DEFAULT_ITEM_WEIGHT.get();
         }
 
         if (value < minimum) {
@@ -185,6 +241,13 @@ public final class WeightManager {
         int interval = Math.max(1, EncumbranceConfig.UPDATE_INTERVAL_TICKS.get());
         PLAYER_WEIGHT_CACHE.put(playerId, new CachedWeight(snapshot, player.tickCount + interval));
         return snapshot;
+    }
+
+    private record WeightRules(
+            Map<ResourceLocation, Double> items,
+            Map<TagKey<Item>, Double> tags,
+            Map<String, Double> mods,
+            double defaultWeight) {
     }
 
     private record CachedWeight(WeightSnapshot snapshot, int nextUpdateTick) {

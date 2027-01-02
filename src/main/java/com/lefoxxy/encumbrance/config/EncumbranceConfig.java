@@ -1,8 +1,11 @@
 package com.lefoxxy.encumbrance.config;
 
+import com.electronwill.nightconfig.core.UnmodifiableConfig;
 import com.electronwill.nightconfig.core.file.CommentedFileConfig;
 import com.electronwill.nightconfig.core.io.ParsingException;
+import com.electronwill.nightconfig.toml.TomlParser;
 import com.lefoxxy.encumbrance.EncumbranceMod;
+import com.lefoxxy.encumbrance.weight.WeightManager;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ArmorItem;
@@ -19,7 +22,12 @@ import net.minecraft.world.item.TridentItem;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.config.ModConfigEvent;
+import net.minecraftforge.fml.loading.FMLPaths;
 
+import java.io.IOException;
+import java.io.Reader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,20 +36,33 @@ import java.util.Map;
 import java.util.Set;
 
 public final class EncumbranceConfig {
+    public static final String FILE_NAME = EncumbranceMod.MOD_ID + "-common.toml";
+
     public static final ForgeConfigSpec COMMON_SPEC;
 
     public static final ForgeConfigSpec.BooleanValue ENABLE_SYSTEM;
     public static final ForgeConfigSpec.BooleanValue REALISM_MODE;
     public static final ForgeConfigSpec.DoubleValue MAX_WEIGHT_BEFORE_PENALTY;
+    public static final ForgeConfigSpec.DoubleValue FULL_PENALTY_WEIGHT;
     public static final ForgeConfigSpec.DoubleValue MAX_MOVEMENT_PENALTY;
     public static final ForgeConfigSpec.IntValue UPDATE_INTERVAL_TICKS;
     public static final ForgeConfigSpec.BooleanValue AFFECT_CREATIVE;
     public static final ForgeConfigSpec.BooleanValue AFFECT_SPECTATOR;
     public static final ForgeConfigSpec.DoubleValue REALISM_SPRINT_PENALTY_MULTIPLIER;
+    public static final ForgeConfigSpec.DoubleValue REALISM_MAX_SPRINT_PENALTY;
     public static final ForgeConfigSpec.DoubleValue REALISM_MAX_JUMP_PENALTY;
     public static final ForgeConfigSpec.BooleanValue REALISM_ENABLE_HUNGER_DRAIN;
     public static final ForgeConfigSpec.DoubleValue REALISM_HUNGER_EXHAUSTION;
+    public static final ForgeConfigSpec.DoubleValue DEFAULT_ITEM_WEIGHT;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> GROUP_WEIGHTS;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> ITEM_WEIGHTS;
+
+    /**
+     * True when the config file was written before 0.2.0. Settings added since then must start out
+     * with the old behavior there, so an update never changes the balance of a running world.
+     * Checked before Forge opens the file, because Forge saves it after every line it adds.
+     */
+    private static final boolean FROM_OLDER_VERSION = readFromOlderVersion();
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -51,11 +72,16 @@ public final class EncumbranceConfig {
                 .comment("Master switch for Encumbrance weight penalties.")
                 .define("enableSystem", true);
         REALISM_MODE = builder
-                .comment("Reserved for stricter future balance rules. Currently kept as a compatibility setting.")
+                .comment("Turns on the extra sprint, jump and hunger effects in the realism section below.")
                 .define("realismMode", false);
         MAX_WEIGHT_BEFORE_PENALTY = builder
-                .comment("Total carried weight a player can carry before movement penalties begin.")
-                .defineInRange("maxWeightBeforePenalty", 64.0D, 0.0D, 100000.0D);
+                .comment("Carried weight where the slowdown begins. A stack of stone weighs 128.")
+                .defineInRange("maxWeightBeforePenalty", () -> FROM_OLDER_VERSION ? 64.0D : 640.0D, 0.0D, 100000.0D);
+        FULL_PENALTY_WEIGHT = builder
+                .comment(
+                        "Carried weight where the slowdown reaches maxMovementPenalty. It grows evenly between the two weights.",
+                        "0 means twice maxWeightBeforePenalty, which is how versions before 0.2.0 worked.")
+                .defineInRange("fullPenaltyWeight", () -> FROM_OLDER_VERSION ? 0.0D : 2560.0D, 0.0D, 1000000.0D);
         MAX_MOVEMENT_PENALTY = builder
                 .comment("Maximum movement speed multiplier penalty. 0.25 means movement can become up to 25% slower.")
                 .defineInRange("maxMovementPenalty", 0.25D, 0.0D, 0.95D);
@@ -72,8 +98,13 @@ public final class EncumbranceConfig {
 
         builder.push("realism");
         REALISM_SPRINT_PENALTY_MULTIPLIER = builder
-                .comment("Extra multiplier applied to the movement penalty while sprinting in realism mode. The final penalty is still capped by maxMovementPenalty.")
+                .comment("Extra multiplier applied to the movement penalty while sprinting in realism mode. The result is capped by maxSprintPenalty.")
                 .defineInRange("sprintPenaltyMultiplier", 1.5D, 1.0D, 4.0D);
+        REALISM_MAX_SPRINT_PENALTY = builder
+                .comment(
+                        "Maximum slowdown while sprinting in realism mode. 0.375 means up to 37.5% slower.",
+                        "Anything below maxMovementPenalty, including 0, uses maxMovementPenalty instead.")
+                .defineInRange("maxSprintPenalty", () -> FROM_OLDER_VERSION ? 0.0D : 0.375D, 0.0D, 0.95D);
         REALISM_MAX_JUMP_PENALTY = builder
                 .comment("Maximum jump height lost in realism mode. 0.15 means jumps can be up to 15% lower.")
                 .defineInRange("maxJumpPenalty", 0.15D, 0.0D, 0.5D);
@@ -86,15 +117,28 @@ public final class EncumbranceConfig {
         builder.pop();
 
         builder.push("weights");
+        DEFAULT_ITEM_WEIGHT = builder
+                .comment("Weight of any item that has no entry in the two lists below. Mostly modded items.")
+                .defineInRange("defaultItemWeight", 1.0D, 0.0D, 3.0D);
+        GROUP_WEIGHTS = builder
+                .comment(
+                        "Weights for a whole mod or item tag, mainly for modded items.",
+                        "A mod: \"create:* = 1.5\"",
+                        "A tag: \"#forge:ingots = 1.8\"",
+                        "An item's own line in itemWeights wins over its tags, and tags win over its mod.",
+                        "If an item is in several listed tags, the first one in this list counts.",
+                        "Vanilla items all have their own line in itemWeights, so change those there.")
+                .defineListAllowEmpty(List.of("groupWeights"), List::of, value -> value instanceof String);
         ITEM_WEIGHTS = builder
                 .comment(
                         "Item weights by registry ID. Format: namespace:item_name = weight",
-                        "Missing items default to 1.0.",
+                        "Items with no entry use groupWeights, then defaultItemWeight.",
+                        "Deleted vanilla lines come back on the next load. To ignore an item, set it to 0.0.",
                         "Values below 0.0 are clamped to 0.0. Values above 3.0 are clamped to 3.0.",
                         "",
                         "Item Weight Scale:",
                         "0.0 = Weightless / ignored",
-                        "0.1 = Feather, seeds, paper",
+                        "0.1 to 0.2 = Feather, seeds, paper",
                         "0.6 = Food, leather, wool",
                         "1.0 = Most common items",
                         "2.0 = Stone, logs, ores",
@@ -112,12 +156,28 @@ public final class EncumbranceConfig {
     private EncumbranceConfig() {
     }
 
+    private static boolean readFromOlderVersion() {
+        Path path = FMLPaths.CONFIGDIR.get().resolve(FILE_NAME);
+        if (!Files.exists(path)) {
+            return false;
+        }
+
+        try (Reader reader = Files.newBufferedReader(path)) {
+            UnmodifiableConfig file = new TomlParser().parse(reader);
+            return !file.isEmpty() && !file.contains("general.fullPenaltyWeight");
+        } catch (IOException | ParsingException exception) {
+            return true;
+        }
+    }
+
     public static void onConfigLoaded(ModConfigEvent.Loading event) {
         normalizeItemWeights(event.getConfig());
+        WeightManager.clearWeights();
     }
 
     public static void onConfigReloaded(ModConfigEvent.Reloading event) {
         normalizeItemWeights(event.getConfig());
+        WeightManager.clearWeights();
     }
 
     /** Reads this mod's file again without touching any other mod's config. Returns false if the file is broken. */
@@ -139,6 +199,7 @@ public final class EncumbranceConfig {
         }
         COMMON_SPEC.afterReload();
         normalizeItemWeights(config);
+        WeightManager.clearWeights();
         return true;
     }
 

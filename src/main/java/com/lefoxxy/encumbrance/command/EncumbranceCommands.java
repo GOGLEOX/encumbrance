@@ -48,13 +48,15 @@ public final class EncumbranceCommands {
                 .append(Component.literal(format(snapshot.currentWeight())).withStyle(ChatFormatting.YELLOW))
                 .append(Component.literal(" / "))
                 .append(Component.literal(format(snapshot.maxWeightBeforePenalty())).withStyle(ChatFormatting.YELLOW))
+                .append(Component.literal(" | Full slowdown at: "))
+                .append(Component.literal(format(snapshot.fullPenaltyWeight())).withStyle(ChatFormatting.YELLOW))
                 .append(Component.literal(" | Penalty: "))
                 .append(Component.literal(penaltyPercent + "%").withStyle(penaltyPercent > 0 ? ChatFormatting.RED : ChatFormatting.GREEN)), false);
         return 1;
     }
 
     private static int reload(CommandSourceStack source) {
-        if (!EncumbranceConfig.reload(ConfigTracker.INSTANCE.fileMap().get("encumbrance-common.toml"))) {
+        if (!EncumbranceConfig.reload(ConfigTracker.INSTANCE.fileMap().get(EncumbranceConfig.FILE_NAME))) {
             source.sendFailure(Component.literal("Could not read encumbrance-common.toml, so the old settings stay. The server log has the reason."));
             return 0;
         }

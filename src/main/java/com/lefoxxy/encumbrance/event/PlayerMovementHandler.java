@@ -124,6 +124,7 @@ public final class PlayerMovementHandler {
 
         if (EncumbranceConfig.REALISM_MODE.get() && player.isSprinting()) {
             penalty *= EncumbranceConfig.REALISM_SPRINT_PENALTY_MULTIPLIER.get();
+            maxPenalty = Math.max(maxPenalty, EncumbranceConfig.REALISM_MAX_SPRINT_PENALTY.get());
         }
 
         return Math.max(0.0D, Math.min(maxPenalty, penalty));
