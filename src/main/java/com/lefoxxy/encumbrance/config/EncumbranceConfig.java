@@ -226,9 +226,14 @@ public final class EncumbranceConfig {
                 "minecraft:netherite_block",
                 "minecraft:raw_iron_block",
                 "minecraft:raw_gold_block",
-                "minecraft:raw_copper_block");
+                "minecraft:raw_copper_block",
+                "minecraft:diamond_block",
+                "minecraft:emerald_block",
+                "minecraft:lapis_block",
+                "minecraft:redstone_block");
 
         put(overrides, 2.0D,
+                "minecraft:coal_block",
                 "minecraft:stone",
                 "minecraft:cobblestone",
                 "minecraft:deepslate",
@@ -245,6 +250,16 @@ public final class EncumbranceConfig {
                 "minecraft:cherry_log",
                 "minecraft:crimson_stem",
                 "minecraft:warped_stem");
+
+        // "stone" is in the name, but these are dust and small parts.
+        put(overrides, 1.0D,
+                "minecraft:redstone_torch",
+                "minecraft:stone_button",
+                "minecraft:polished_blackstone_button");
+
+        put(overrides, 0.5D,
+                "minecraft:redstone",
+                "minecraft:glowstone_dust");
 
         put(overrides, 0.1D,
                 "minecraft:feather",
@@ -274,12 +289,13 @@ public final class EncumbranceConfig {
             return 3.0D;
         }
 
-        if (isStoneLogOrOre(path)) {
-            return 2.0D;
-        }
-
+        // Before the stone check, so a stone pickaxe is a pickaxe and not a block of stone.
         if (isToolWeaponOrArmor(item, path)) {
             return toolArmorWeight(path);
+        }
+
+        if (isStoneLogOrOre(path)) {
+            return 2.0D;
         }
 
         if (isLightItem(path)) {
@@ -301,7 +317,12 @@ public final class EncumbranceConfig {
                 || path.equals("netherite_block")
                 || path.equals("raw_iron_block")
                 || path.equals("raw_gold_block")
-                || path.equals("raw_copper_block");
+                || path.equals("raw_copper_block")
+                || path.endsWith("copper_block")
+                || path.contains("cut_copper")
+                || path.endsWith("exposed_copper")
+                || path.endsWith("weathered_copper")
+                || path.endsWith("oxidized_copper");
     }
 
     private static boolean isStoneLogOrOre(String path) {
@@ -309,6 +330,12 @@ public final class EncumbranceConfig {
                 || path.contains("deepslate")
                 || path.contains("netherrack")
                 || path.contains("end_stone")
+                || path.contains("andesite")
+                || path.contains("diorite")
+                || path.contains("granite")
+                || path.contains("basalt")
+                || path.equals("tuff")
+                || path.equals("calcite")
                 || path.endsWith("_log")
                 || path.endsWith("_wood")
                 || path.endsWith("_stem")
